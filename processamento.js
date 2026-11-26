@@ -6173,7 +6173,7 @@ function selecionarFerramenta(nome, botaoClicado) {
     return;
   }
 
-  if (nome === "Ruído") {
+  if (nome === "Adicionar Ruído") {
 
     parametrosDiv.innerHTML = `
       <h4>Adicionar Ruído</h4>
