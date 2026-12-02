@@ -1179,6 +1179,17 @@ function configurarObservadorRecuperacao() {
           evento
         );
 
+        // Links com token_hash devem aguardar a confirmação e a
+        // validação explícita, mesmo que já exista uma sessão ativa.
+        const queryRecuperacao =
+          new URLSearchParams(
+            window.location.search
+          );
+
+        if (queryRecuperacao.has("token_hash")) {
+          return;
+        }
+
         if (
           evento ===
           "PASSWORD_RECOVERY"
@@ -1205,6 +1216,79 @@ function configurarObservadorRecuperacao() {
 
       }
     );
+
+}
+
+
+// Solicita confirmação antes de consumir o token de recuperação.
+// Reutiliza a área de verificação e o estilo do HTML existente.
+
+function aguardarConfirmacaoRecuperacao() {
+
+  if (!estadoVerificando) {
+
+    return Promise.reject(
+      new Error(
+        "A área de confirmação de recuperação não foi encontrada."
+      )
+    );
+
+  }
+
+  return new Promise(function(resolve) {
+
+    const elementosOriginais =
+      Array.from(estadoVerificando.children).map(function(elemento) {
+        return {
+          elemento: elemento,
+          display: elemento.style.display
+        };
+      });
+
+    elementosOriginais.forEach(function(item) {
+      item.elemento.style.display = "none";
+    });
+
+    const painel = document.createElement("div");
+    const cabecalho = document.createElement("div");
+    cabecalho.className = "cabecalho_formulario";
+
+    const titulo = document.createElement("h2");
+    titulo.textContent = "Confirme a recuperação";
+
+    const descricao = document.createElement("p");
+    descricao.textContent =
+      "Clique no botão abaixo para validar o link e definir sua nova senha.";
+
+    const botao = document.createElement("button");
+    botao.type = "button";
+    botao.className = "botao_principal";
+    botao.textContent = "Continuar recuperação";
+
+    cabecalho.appendChild(titulo);
+    cabecalho.appendChild(descricao);
+    painel.appendChild(cabecalho);
+    painel.appendChild(botao);
+    estadoVerificando.appendChild(painel);
+
+    botao.addEventListener("click", function(event) {
+
+      if (!event.isTrusted || botao.disabled) {
+        return;
+      }
+
+      botao.disabled = true;
+      painel.remove();
+
+      elementosOriginais.forEach(function(item) {
+        item.elemento.style.display = item.display;
+      });
+
+      resolve();
+
+    });
+
+  });
 
 }
 
@@ -1252,18 +1336,33 @@ async function verificarLinkRecuperacao() {
   // NOVO FLUXO: TOKEN_HASH
   //
   // O e-mail aponta diretamente para recuperar-senha.html.
-  // A própria página valida o token e cria a sessão temporária
-  // de recuperação, evitando que o usuário caia na tela inicial.
+  // A página aguarda uma confirmação do usuário antes de validar
+  // o token e criar a sessão temporária de recuperação.
   // -----------------------------------------------------------
 
-  if (
-    tokenHash &&
-    tipo === "recovery"
-  ) {
+  if (query.has("token_hash")) {
+
+    limparMarcacaoRecuperacao();
+
+    if (!tokenHash || tipo !== "recovery") {
+
+      mostrarFormularioEmail();
+
+      mostrarMensagemRecuperacao(
+        "O link de recuperação é inválido ou expirou. Solicite um novo link.",
+        "erro"
+      );
+
+      return;
+
+    }
 
     mostrarEstadoVerificando();
 
     try {
+
+      // A abertura automática da página não consome o token.
+      await aguardarConfirmacaoRecuperacao();
 
       const {
         data,
